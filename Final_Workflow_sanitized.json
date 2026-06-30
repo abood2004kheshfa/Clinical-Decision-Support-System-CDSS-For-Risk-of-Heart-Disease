@@ -1,0 +1,735 @@
+{
+  "name": "Final_Wokrflow_Live(last)",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const input = $('EncodingandNormalizing').first().json;;\n\nconst weights = {\n  BMI:              0.06440524,\n  Smoking:          0.18314465,\n  AlcoholDrinking: -0.05887072,\n  Stroke:           0.19489276,\n  PhysicalHealth:   0.01749657,\n  MentalHealth:     0.03132440,\n  DiffWalking:      0.07303661,\n  Sex:              0.36485264,\n  AgeCategory:      0.97895546,\n  Diabetic:         0.16335400,\n  PhysicalActivity: 0.01002760,\n  GenHealth:       -0.52494526,\n  SleepTime:       -0.03755893,\n  Asthma:           0.08957621,\n  KidneyDisease:    0.10607459,\n  SkinCancer:       0.03972678,\n};\nconst bias = -3.16350380;\n\nconst featureOrder = [\n  'BMI','Smoking','AlcoholDrinking','Stroke','PhysicalHealth',\n  'MentalHealth','DiffWalking','Sex','AgeCategory','Diabetic',\n  'PhysicalActivity','GenHealth','SleepTime','Asthma',\n  'KidneyDisease','SkinCancer'\n];\n\nconst z = featureOrder.reduce(\n  (sum, f) => sum + (input[f] * weights[f]), bias\n);\nconst probability = 1 / (1 + Math.exp(-Math.max(-500, Math.min(500, z))));\nconst prediction  = probability >= 0.5 ? 'HIGH RISK' : 'LOW RISK';\n\n// Risk flags using encoded values\nconst riskFlags = [];\nif (input.Smoking === 1)           riskFlags.push('smoking');\nif (input.Stroke === 1)            riskFlags.push('stroke history');\nif (input.Diabetic >= 1)           riskFlags.push('diabetes');\nif (input.KidneyDisease === 1)     riskFlags.push('kidney disease');\nif (input.DiffWalking === 1)       riskFlags.push('difficulty walking');\nif (input.PhysicalActivity === 0)  riskFlags.push('physical inactivity');\nif (input.BMI >= 1.5)              riskFlags.push('obesity');\nelse if (input.BMI >= 0.5)         riskFlags.push('overweight');\nif (input.GenHealth <= 0)          riskFlags.push('poor general health');\nif (input.SleepTime < -1.5 || input.SleepTime > 2.5) riskFlags.push('abnormal sleep');\nif (input.AlcoholDrinking === 1)   riskFlags.push('heavy alcohol drinking');\nif (input.Asthma === 1)            riskFlags.push('asthma');\n\nreturn [{ json: {\n  Prediction:  prediction,\n  Probability: (probability * 100).toFixed(1) + '%',\n  RiskFlags:   riskFlags.join(', ') || 'none identified',\n  Timestamp:   new Date().toISOString().split('T')[0],\n  FullName:    $('Webhook').first().json.body.FullName,\n}}];"
+      },
+      "id": "37009c9c-1f9a-49b1-8995-737a50dc9b1e",
+      "name": "Predict (Logistic Regression)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        272
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Write a short friendly email paragraph to a patient who has been assessed as {{ $json.Prediction }} for heart disease with a probability of {{ $json.Probability }}. The patient has the following risk factors: {{ $json.RiskFlags }}. Address the patient directly. Tell them their result, then advise them to stop or improve each of their listed habits specifically. End with an encouraging sentence. Keep it under 100 words. Do not use bullet points, just one short paragraph. Also under that paragraph i want you to transalte the paragraph you made into the most common language in {{ $('Webhook').first().json.body.Nationality }}. \nstart with Dear {{ $('Webhook').first().json.body.FullName }}.\n"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        912,
+        256
+      ],
+      "id": "e411ca9d-7828-400d-8fc6-1cde7ee6bfe9",
+      "name": "Message a model for High Risk",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Your Google Gemini (PaLM) credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Dear {{ $('Webhook').first().json.body.FullName }},\nwe are pleased to inform you that based on your recent health assessment, your probability of heart disease is {{ $json.Probability }}, which places you in the low risk category. This is great news! We encourage you to continue maintaining your Healthy Lifestyle.\n\nRegards,\n\nTranslate this Email Based on the most common langauge in the patient's country Nationality {{ $('Webhook').first().json.body.Nationality }}, Ouput the Orginal Email in English. and persons langauge.\n"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        912,
+        656
+      ],
+      "id": "d33382b7-6725-4f2a-8fad-0fd6f97a09ff",
+      "name": "Message a model for Low Risk",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Your Google Gemini (PaLM) credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Your Spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REPLACE_WITH_YOUR_SPREADSHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 148146524,
+          "mode": "list",
+          "cachedResultName": "Predictions",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REPLACE_WITH_YOUR_SPREADSHEET_ID/edit"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Prediction": "={{ $json.Prediction }}",
+            "Probability": "={{ $json.Probability }}",
+            "RiskFlags": "={{ $json.RiskFlags }}",
+            "Sex": "={{ $('Webhook').first().json.body.Sex }}",
+            "BMI": "={{ $('Webhook').first().json.body.BMI }}",
+            "GenHealth": "={{ $('Webhook').first().json.body.GenHealth }}",
+            "FullName": "={{ $json.FullName }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "FullName",
+              "displayName": "FullName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Prediction",
+              "displayName": "Prediction",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Probability",
+              "displayName": "Probability",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "RiskFlags",
+              "displayName": "RiskFlags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Sex",
+              "displayName": "Sex",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "BMI",
+              "displayName": "BMI",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "GenHealth",
+              "displayName": "GenHealth",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        592,
+        0
+      ],
+      "id": "95234125-dd2b-48c8-ae9f-57f77c25392a",
+      "name": "Append row in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Your Google Sheets credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Your Spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REPLACE_WITH_YOUR_SPREADSHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 615498033,
+          "mode": "list",
+          "cachedResultName": "Patient_Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REPLACE_WITH_YOUR_SPREADSHEET_ID/edit"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Email": "={{ $('Webhook').first().json.body.Email }}",
+            "BMI": "={{ $('Webhook').first().json.body.BMI }}",
+            "Smoking": "={{ $('Webhook').first().json.body.Smoking }}",
+            "AlcoholDrinking": "={{ $('Webhook').first().json.body.AlcoholDrinking }}",
+            "Stroke": "={{ $('Webhook').first().json.body.Stroke }}",
+            "PhysicalHealth": "={{ $('Webhook').first().json.body.PhysicalHealth }}",
+            "MentalHealth": "={{ $('Webhook').first().json.body.MentalHealth }}",
+            "DiffWalking": "={{ $('Webhook').first().json.body.DiffWalking }}",
+            "Sex": "={{ $('Webhook').first().json.body.Sex }}",
+            "AgeCategory": "={{ $('Webhook').first().json.body.Age }}",
+            "Diabetic": "={{ $('Webhook').first().json.body.Diabetic }}",
+            "PhysicalActivity": "={{ $('Webhook').first().json.body.PhysicalActivity }}",
+            "GenHealth": "={{ $('Webhook').first().json.body.GenHealth }}",
+            "SleepTime": "={{ $('Webhook').first().json.body.SleepTime }}",
+            "Asthma": "={{ $('Webhook').first().json.body.Asthma }}",
+            "KidneyDisease": "={{ $('Webhook').first().json.body.KidneyDisease }}",
+            "SkinCancer": "={{ $('Webhook').first().json.body.SkinCancer }}",
+            "FullName": "={{ $('Webhook').first().json.body.FullName }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "FullName",
+              "displayName": "FullName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "BMI",
+              "displayName": "BMI",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Smoking",
+              "displayName": "Smoking",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AlcoholDrinking",
+              "displayName": "AlcoholDrinking",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Stroke",
+              "displayName": "Stroke",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "PhysicalHealth",
+              "displayName": "PhysicalHealth",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "MentalHealth",
+              "displayName": "MentalHealth",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "DiffWalking",
+              "displayName": "DiffWalking",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Sex",
+              "displayName": "Sex",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AgeCategory",
+              "displayName": "AgeCategory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Diabetic",
+              "displayName": "Diabetic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "PhysicalActivity",
+              "displayName": "PhysicalActivity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "GenHealth",
+              "displayName": "GenHealth",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "SleepTime",
+              "displayName": "SleepTime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Asthma",
+              "displayName": "Asthma",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "KidneyDisease",
+              "displayName": "KidneyDisease",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "SkinCancer",
+              "displayName": "SkinCancer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        0,
+        0
+      ],
+      "id": "6ea7667b-496c-490c-9a98-507891f0ba17",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Your Google Sheets credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook').first().json.body.Email }}",
+        "subject": "Heart Disease Assesment",
+        "emailType": "text",
+        "message": "={{ $json.HealthAdvice }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1456,
+        256
+      ],
+      "id": "a9569f99-89d0-47b8-a95c-40998a1b978d",
+      "name": "Send HIGH RISK Email",
+      "webhookId": "REPLACE_WITH_YOUR_WEBHOOK_ID",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Your Gmail credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook').first().json.body.Email }}",
+        "subject": "Heart Disease Test",
+        "emailType": "text",
+        "message": "={{ $('ExtractTextLow').first().json.HealthAdvicelow }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1456,
+        656
+      ],
+      "id": "abb66458-bd7f-436a-ad8e-37746ab6bfb5",
+      "name": "Send LOW RISK Email",
+      "webhookId": "REPLACE_WITH_YOUR_WEBHOOK_ID",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Your Gmail credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cacff98c-3cbe-4c26-9fa2-f6b9a6a9ec95",
+              "leftValue": "={{ $json.Prediction }}",
+              "rightValue": "HIGH RISK",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "922f494a-70bb-4c99-83b6-e7ce9e1728f4",
+              "leftValue": "",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        640,
+        272
+      ],
+      "id": "6f9b7536-f392-4442-b723-3654164d2592",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nconst text = input.candidates?.[0]?.content?.parts?.[0]?.text\n  || input.content?.parts?.[0]?.text\n  || 'No advice generated.';\n\nreturn [{ json: {\n  HealthAdvice: text\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        256
+      ],
+      "id": "86ee1d11-6939-4c72-99c7-51644dbe1e11",
+      "name": "ExtractTextHight"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nconst text = input.candidates?.[0]?.content?.parts?.[0]?.text\n  || input.content?.parts?.[0]?.text\n  || 'No advice generated.';\n\nreturn [{ json: {\n  HealthAdvicelow: text\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        656
+      ],
+      "id": "a2477a29-a83b-4c2a-ad31-1c2b54323208",
+      "name": "ExtractTextLow"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "heart-disease-assessment",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "8e43add1-48d8-495b-9b77-299e339b7851",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        224
+      ],
+      "webhookId": "REPLACE_WITH_YOUR_WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('Webhook').first().json.body;\n\nconst yesNo       = v => (v === 'Yes' || v == 1) ? 1 : 0;\nconst ageMap      = { '18-24':0,'25-29':1,'30-34':2,'35-39':3,'40-44':4,'45-49':5,'50-54':6,'55-59':7,'60-64':8,'65-69':9,'70-74':10,'75-79':11,'80 or older':12 };\nconst genMap      = { Poor:0, Fair:1, Good:2, 'Very good':3, Excellent:4 };\nconst diabeticMap = { 'No':0,'No, borderline diabetes':1,'Yes (during pregnancy)':2,'Yes':3 };\n\nlet encoded = {\n  BMI:              parseFloat(input.BMI) || 0,\n  Smoking:          yesNo(input.Smoking),\n  AlcoholDrinking:  yesNo(input.AlcoholDrinking),\n  Stroke:           yesNo(input.Stroke),\n  PhysicalHealth:   parseFloat(input.PhysicalHealth) || 0,\n  MentalHealth:     parseFloat(input.MentalHealth) || 0,\n  DiffWalking:      yesNo(input.DiffWalking),\n  Sex:              input.Sex === 'Male' ? 1 : 0,\n  AgeCategory:      ageMap[input.Age] ?? 6,\n  Diabetic:         diabeticMap[input.Diabetic] ?? 0,\n  PhysicalActivity: yesNo(input.PhysicalActivity),\n  GenHealth:        genMap[input.GenHealth] ?? 2,\n  SleepTime:        parseFloat(input.SleepTime) || 7,\n  Asthma:           yesNo(input.Asthma),\n  KidneyDisease:    yesNo(input.KidneyDisease),\n  SkinCancer:       yesNo(input.SkinCancer),\n};\n\nconst scalerStats = {\n  BMI:            { mean: 0.00095302, std: 1.00113872 },\n  PhysicalHealth: { mean: -0.00112963, std: 0.99864327 },\n  MentalHealth:   { mean: -0.00003115, std: 1.00017992 },\n  SleepTime:      { mean: 0.0, std: 1.0 },\n  AgeCategory:    { mean: 0.0, std: 1.0 },\n};\nfor (const [col, s] of Object.entries(scalerStats)) {\n  encoded[col] = (encoded[col] - s.mean) / s.std;\n}\n\nreturn [{ json: { ...encoded } }];\n"
+      },
+      "id": "95afe694-3706-4c62-b284-eac4221374c3",
+      "name": "EncodingandNormalizing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        48,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"success\",\n  \"prediction\": \"{{ $('Predict (Logistic Regression)').first().json.Prediction }}\",\n  \"probability\": \"{{ $('Predict (Logistic Regression)').first().json.Probability }}\",\n  \"riskFlags\": \"{{ $('Predict (Logistic Regression)').first().json.RiskFlags }}\",\n  \"message\": \"Email sent successfully to {{ $('Webhook').first().json.body.Email }}\"\n}",
+        "options": {}
+      },
+      "id": "a9d7db20-9f88-4c13-843c-d388a3fd8199",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1664,
+        384
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Predict (Logistic Regression)": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model for High Risk": {
+      "main": [
+        [
+          {
+            "node": "ExtractTextHight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model for Low Risk": {
+      "main": [
+        [
+          {
+            "node": "ExtractTextLow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send HIGH RISK Email": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send LOW RISK Email": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Message a model for High Risk",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model for Low Risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ExtractTextHight": {
+      "main": [
+        [
+          {
+            "node": "Send HIGH RISK Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ExtractTextLow": {
+      "main": [
+        [
+          {
+            "node": "Send LOW RISK Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "EncodingandNormalizing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "EncodingandNormalizing": {
+      "main": [
+        [
+          {
+            "node": "Predict (Logistic Regression)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet1": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "",
+  "meta": null,
+  "id": "REPLACE_WITH_YOUR_WORKFLOW_ID",
+  "tags": []
+}
